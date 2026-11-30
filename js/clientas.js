@@ -64,8 +64,8 @@ window.GymApp.clientas = {
 
         contenedor.innerHTML = `
             <div style="margin-bottom: 20px;">
-                <button onclick="window.GymApp.clientas.cambiarListado(false)" style="padding:10px; margin:4px;">Activas</button>
-                <button onclick="window.GymApp.clientas.cambiarListado(true)" style="padding:10px; margin:4px;">Clientas dadas de baja</button>
+                <button type="button" aria-pressed="${Boolean(!this.mostrarBajas)}" onclick="window.GymApp.clientas.cambiarListado(false)" style="padding:10px 16px;margin:4px 8px 4px 0;border:1px solid #ff9a8b;border-radius:8px;font-weight:bold;cursor:pointer;${!this.mostrarBajas ? 'background:linear-gradient(to right,#ff9a8b,#ff6a88);color:#000' : 'background:#333;color:#ff9a8b'}">Activas</button>
+                <button type="button" aria-pressed="${Boolean(this.mostrarBajas)}" onclick="window.GymApp.clientas.cambiarListado(true)" style="padding:10px 16px;margin:4px 8px 4px 0;border:1px solid #ff9a8b;border-radius:8px;font-weight:bold;cursor:pointer;${this.mostrarBajas ? 'background:linear-gradient(to right,#ff9a8b,#ff6a88);color:#000' : 'background:#333;color:#ff9a8b'}">Clientas dadas de baja</button>
                 <h3>${this.mostrarBajas ? 'Clientas dadas de baja' : 'Clientas activas'}</h3>
                 <button onclick="window.GymApp.clientas.cargarFormulario(window.GymApp.config.clientas, window.GymApp.config.horarios)" 
                     style="width: 100%; padding: 12px; background: #ff6b8e; color: #000; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; margin-bottom: 15px;">

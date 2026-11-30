@@ -8,5 +8,6 @@ const pool = new Pool({
 });
 
 module.exports = {
+    connect: () => pool.connect(),
     query: (text, params) => pool.query(text, params),
 };

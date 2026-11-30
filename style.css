@@ -51,3 +51,69 @@ h1 {
     position: relative; 
     z-index: 5; /* Por encima del canvas, por debajo del sidebar */
 }
+
+/* Estilo del dialogo de clase unica */
+dialog:has(select[name="persona"]):has(select[name="medio"]) {
+    box-sizing: border-box;
+    width: min(440px, calc(100vw - 32px)) !important;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"])::backdrop {
+    background: rgba(0, 0, 0, .65);
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    margin: 0;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) form > :not(button) {
+    grid-column: 1 / -1;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) h3 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) h3 + p {
+    margin: 0 0 4px;
+    color: #ff9a8b;
+    font-size: 1.35rem;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) label:not([hidden]) {
+    display: block;
+    font-size: .9rem;
+    font-weight: 600;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) [hidden] {
+    display: none !important;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) select,
+dialog:has(select[name="persona"]):has(select[name="medio"]) input[name="visitante"] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid #555;
+    border-radius: 8px;
+    background: #242424;
+    color: #fff;
+    font: inherit;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) :focus-visible {
+    outline: 2px solid #ff9a8b;
+    outline-offset: 2px;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) [role="status"] {
+    margin: 0;
+    color: #ffb4a8;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) [role="status"]:empty {
+    display: none;
+}
+dialog:has(select[name="persona"]):has(select[name="medio"]) form > button {
+    min-height: 42px;
+    white-space: normal;
+}

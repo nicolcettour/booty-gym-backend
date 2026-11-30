@@ -56,6 +56,11 @@ window.GymApp.pagos = {
                     <button onclick="window.GymApp.cambiarVista('CONFIG')" style="background:#333; color:#ff9a8b; border:1px solid #ff9a8b; padding:8px 15px; border-radius:8px; cursor:pointer; font-weight:bold; flex:1; min-width:120px;">Configuración</button>
                 </div>` : ''}
 
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:15px">
+                    <button type="button" id="btn-clase-unica" hidden
+                        onclick="window.GymApp.pagos.cobrarClaseUnica()" style="background: linear-gradient(to right, #ff9a8b, #ff6a88); color: black; border: none; padding: 5px 15px; border-radius: 15px; font-weight: bold; cursor: pointer;">Cobrar clase única</button>
+                </div>
+
                 <div id="resumen-financiero" style="margin-bottom: 15px;"></div>
                 
                 <!-- Buscador de Clientas -->
@@ -72,9 +77,181 @@ window.GymApp.pagos = {
             </div>
         `;
 
+        const botonClase = document.getElementById('btn-clase-unica');
+        this.solicitarClase('/clase-unica/precio').then(({ monto }) => {
+            botonClase.hidden = monto <= 0;
+        }).catch(error => console.warn('Clase única:', error.message));
         this.actualizarLista();
     },
 
+    escaparHTML: function(valor) {
+        const nodo = document.createElement('span');
+        nodo.textContent = String(valor ?? '');
+        return nodo.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    },
+
+    solicitarClase: async function(ruta, method = 'GET', datos) {
+        const respuesta = await fetch(`${this.apiBase}${ruta}`, {
+            method, headers: this.headersAdmin(),
+            body: datos === undefined ? undefined : JSON.stringify(datos)
+        });
+        if (!respuesta.ok) {
+            const detalle = await respuesta.json().catch(() => ({}));
+            throw new Error(detalle.error || 'No se pudo completar la operación.');
+        }
+        return respuesta.json();
+    },
+
+    editarMontoClaseUnica: async function(contenedor) {
+        const campo = contenedor.querySelector('input');
+        const guardar = contenedor.querySelector('button');
+        const estado = contenedor.querySelector('[role="status"]');
+        const sucursal = localStorage.getItem('gym_id');
+        const token = this.obtenerTokenAdmin();
+        try {
+            const { monto } = await this.solicitarClase('/clase-unica/precio');
+            campo.value = monto;
+            campo.disabled = guardar.disabled = false;
+        } catch (error) {
+            estado.textContent = error.message;
+            return;
+        }
+
+        guardar.onclick = async () => {
+            if (token !== this.obtenerTokenAdmin() || sucursal !== localStorage.getItem('gym_id')) {
+                estado.textContent = 'Volvé a abrir Configuración para esta sucursal.';
+                return;
+            }
+            const monto = campo.valueAsNumber;
+            if (!campo.checkValidity() || !Number.isFinite(monto)) {
+                estado.textContent = 'Ingresá un importe válido.';
+                return;
+            }
+            campo.disabled = guardar.disabled = true;
+            try {
+                await this.solicitarClase('/clase-unica/precio', 'PUT', { monto });
+                estado.textContent = 'Monto de clase única guardado.';
+            } catch (error) {
+                estado.textContent = error.message;
+            } finally {
+                campo.disabled = guardar.disabled = false;
+            }
+        };
+    },
+
+    cargarMovimientosCaja: async function() {
+        const [cuotas, clases] = await Promise.all([
+            this.solicitarClase('/pagos'),
+            this.solicitarClase('/clase-unica/cobros')
+        ]);
+        return [...cuotas, ...clases].sort((a, b) =>
+            new Date(b.fecha_pago || b.created_at) - new Date(a.fecha_pago || a.created_at));
+    },
+
+    cobrarClaseUnica: async function() {
+        let datos;
+        try {
+            datos = await Promise.all([
+                this.solicitarClase('/clase-unica/precio'),
+                this.solicitarClase('/clientas')
+            ]);
+        } catch (error) {
+            alert(error.message);
+            return;
+        }
+        const [{ monto }, clientas] = datos;
+        if (!(monto > 0)) {
+            alert('El gimnasio no tiene habilitado el cobro de clase única.');
+            return;
+        }
+        const dialogo = document.createElement('dialog');
+        dialogo.style.cssText = 'width:min(92vw,440px);color-scheme:dark;background:#1a1a1e;color:#fff;padding:22px;border:1px solid #555;border-radius:14px';
+        dialogo.innerHTML = `<form>
+            <h3>Cobrar clase única</h3>
+            <p><strong>${monto.toLocaleString('es-AR', { style:'currency', currency:'ARS' })}</strong></p>
+            <label>Persona <select name="persona">
+                <option value="visitante">Visitante</option><option value="socio">Socio</option>
+            </select></label>
+            <label data-visitante>Nombre del visitante <input name="visitante" maxlength="160" required></label>
+            <label data-socio hidden>Socio <select name="socio" disabled>
+                <option value="">Seleccioná un socio</option>
+                ${clientas.map(c => `<option value="${this.escaparHTML(String(c.id))}">${this.escaparHTML(c.apellido + ' ' + c.nombre)}</option>`).join('')}
+            </select></label>
+            <label>Medio de pago <select name="medio" required>
+                <option value="">Seleccioná una opción</option>
+                <option value="EFECTIVO">Efectivo</option>
+                <option value="TRANSFERENCIA">Transferencia</option>
+            </select></label>
+            <label data-transferencia hidden><input type="checkbox" name="verificada" disabled> Confirmo que verifiqué la acreditación</label>
+            <p role="status"></p>
+            <button type="button" data-cancelar style="background:#333;color:#ff9a8b;border:1px solid #ff9a8b;padding:5px 15px;border-radius:15px;font-weight:bold;cursor:pointer">Cancelar</button>
+            <button type="submit" style="background: linear-gradient(to right, #ff9a8b, #ff6a88); color: black; border: none; padding: 5px 15px; border-radius: 15px; font-weight: bold; cursor: pointer;">Registrar cobro</button>
+        </form>`;
+        const form = dialogo.querySelector('form');
+        const campos = form.elements;
+        const estado = dialogo.querySelector('[role="status"]');
+        const enviar = dialogo.querySelector('[type="submit"]');
+        const cancelar = dialogo.querySelector('[data-cancelar]');
+        const operacion = crypto.randomUUID();
+        let solicitud;
+        let guardando = false;
+        campos.persona.onchange = () => {
+            const esSocio = campos.persona.value === 'socio';
+            dialogo.querySelector('[data-socio]').hidden = !esSocio;
+            dialogo.querySelector('[data-visitante]').hidden = esSocio;
+            campos.socio.required = esSocio;
+            campos.socio.disabled = !esSocio;
+            campos.visitante.required = !esSocio;
+            campos.visitante.disabled = esSocio;
+        };
+        campos.medio.onchange = () => {
+            const transferencia = campos.medio.value === 'TRANSFERENCIA';
+            dialogo.querySelector('[data-transferencia]').hidden = !transferencia;
+            campos.verificada.disabled = !transferencia;
+            campos.verificada.required = transferencia;
+            campos.verificada.checked = false;
+        };
+        cancelar.onclick = () => dialogo.close();
+        dialogo.addEventListener('close', () => dialogo.remove());
+        dialogo.addEventListener('cancel', event => { if (guardando) event.preventDefault(); });
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (guardando) return;
+            const nuevo = {
+                monto,
+                medio_pago: campos.medio.value,
+                transferencia_verificada: campos.verificada.checked,
+                clienta_id: campos.persona.value === 'socio' ? campos.socio.value : null,
+                visitante: campos.persona.value === 'visitante' ? campos.visitante.value.trim() : ''
+            };
+            if (nuevo.clienta_id === null && !nuevo.visitante) {
+                estado.textContent = 'Ingresá el nombre del visitante.';
+                return;
+            }
+            const firma = JSON.stringify(nuevo);
+            if (solicitud && solicitud !== firma) {
+                estado.textContent = 'Reintentá con los mismos datos para confirmar el cobro anterior.';
+                return;
+            }
+            solicitud = firma;
+            guardando = enviar.disabled = cancelar.disabled = true;
+            estado.textContent = 'Registrando cobro…';
+            try {
+                await this.solicitarClase('/clase-unica/cobros', 'POST', { ...nuevo, operation_id: operacion });
+            } catch (error) {
+                estado.textContent = error.message;
+                return;
+            } finally {
+                guardando = enviar.disabled = cancelar.disabled = false;
+            }
+            dialogo.close();
+            const caja = document.getElementById('caja-chica-contenido');
+            if (caja && caja.style.display === 'none') this.toggleCajaChica();
+            else if (caja) await this.cargarCajaChicaDia();
+        };
+        document.body.appendChild(dialogo);
+        dialogo.showModal();
+    },
     toggleCajaChica: function() {
         const contenido = document.getElementById('caja-chica-contenido');
         const boton = document.getElementById('btn-toggle-caja');
@@ -100,37 +277,16 @@ window.GymApp.pagos = {
             const usuarioActual = localStorage.getItem('admin_user') || 'default';
             const claveCierre = `caja_cerrada_ts_${gymId || 'general'}_global`;
             
-            const url = `${this.apiBase}/pagos`;
-            const res = await fetch(url, { headers: this.headersAdmin() });
-            if (!res.ok) {
-                contenido.style.display = 'block';
-                contenido.innerHTML = '<p style="color:#ff4757; text-align:center; margin:5px 0;">Error al cargar movimientos.</p>';
-                return;
-            }
-
-            const todosLosPagos = await res.json();
+            const todosLosPagos = await this.cargarMovimientosCaja();
             
-            const ahoraLoc = new Date();
-            const anioL = ahoraLoc.getFullYear();
-            const mesL = String(ahoraLoc.getMonth() + 1).padStart(2, '0');
-            const diaL = String(ahoraLoc.getDate()).padStart(2, '0');
-            const hoyStrLocal = `${anioL}-${mesL}-${diaL}`;
-
+            const formato = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+            const hoy = formato.format(new Date());
             const ultimoCierre = Number(localStorage.getItem(claveCierre) || 0);
-
             const movimientos = todosLosPagos.filter(m => {
-                const fechaBruta = m.fecha_pago || m.created_at;
-                if (!fechaBruta) return false;
-                
-                const fechaMov = new Date(fechaBruta);
-                const fAnio = fechaMov.getFullYear();
-                const fMes = String(fechaMov.getMonth() + 1).padStart(2, '0');
-                const fDia = String(fechaMov.getDate()).padStart(2, '0');
-                const fechaMovStrLocal = `${fAnio}-${fMes}-${fDia}`;
-                
-                return fechaMovStrLocal === hoyStrLocal && (fechaMov.getTime() >= ultimoCierre);
+                const fecha = new Date(m.fecha_pago || m.created_at || NaN);
+                return fecha.getTime() >= ultimoCierre && formato.format(fecha) === hoy;
             });
-            
+
             if (movimientos.length === 0) {
                 contenido.innerHTML = '<p style="color:#aaa; text-align:center; margin:5px 0;">No hay movimientos nuevos hoy (Caja en $0.00).</p>';
                 return;
@@ -143,12 +299,12 @@ window.GymApp.pagos = {
                 const montoNum = Number(m.monto) || 0;
                 totalDia += montoNum;
                 const fechaP = new Date(m.fecha_pago || m.created_at);
-                const horaStr = fechaP.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+                const horaStr = fechaP.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
                 const usuarioReg = m.usuario_registro && m.usuario_registro !== 'Admin' ? m.usuario_registro : usuarioActual;
 
                 htmlMovimientos += `
                     <li style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9em;">
-                        <span>${horaStr} - ${m.nombre_completo || 'Clienta'} <small style="color:#aaa">(${usuarioReg}) · ${this.etiquetaMedioPago(m)}</small></span>
+                        <span>${horaStr} - ${this.escaparHTML(m.nombre_completo || 'Clienta')} <small style="color:#aaa">(${this.escaparHTML(usuarioReg)}) · ${this.etiquetaMedioPago(m)}${m.concepto ? ' · ' + this.escaparHTML(m.concepto) : ''}</small></span>
                         <span style="color: #4caf50; font-weight: bold;">$${montoNum.toFixed(2)}</span>
                     </li>
                 `;
@@ -647,35 +803,19 @@ window.GymApp.pagos = {
             let usuarioActual = localStorage.getItem('admin_user') || 'Administrador';
             const claveCierre = `caja_cerrada_ts_${gymId || 'general'}_global`;
             
-            const url = `${this.apiBase}/pagos`;
+            const corte = Date.now();
+            const todosLosPagos = await this.cargarMovimientosCaja();
             
-            const res = await fetch(url, { headers: this.headersAdmin() });
-            if (!res.ok) {
-                alert("No se pudieron obtener los datos para el cierre de caja.");
-                return;
-            }
-
-            const todosLosPagos = await res.json();
-            
-            const ahora = new Date();
-            const anioL = ahora.getFullYear();
-            const mesL = String(ahora.getMonth() + 1).padStart(2, '0');
-            const diaL = String(ahora.getDate()).padStart(2, '0');
-            const hoyStrLocal = `${anioL}-${mesL}-${diaL}`;
-
+            const { dia, mes, anio } = this.fechaArgentina();
+            const diaL = String(dia).padStart(2, '0');
+            const mesL = String(mes).padStart(2, '0');
+            const anioL = anio;
+            const formato = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+            const hoy = formato.format(new Date());
             const ultimoCierre = Number(localStorage.getItem(claveCierre) || 0);
-
             const movimientos = todosLosPagos.filter(m => {
-                const fechaBruta = m.fecha_pago || m.created_at;
-                if (!fechaBruta) return false;
-                
-                const fechaMov = new Date(fechaBruta);
-                const fAnio = fechaMov.getFullYear();
-                const fMes = String(fechaMov.getMonth() + 1).padStart(2, '0');
-                const fDia = String(fechaMov.getDate()).padStart(2, '0');
-                const fechaMovStrLocal = `${fAnio}-${fMes}-${fDia}`;
-                
-                return fechaMovStrLocal === hoyStrLocal && (fechaMov.getTime() >= ultimoCierre);
+                const fecha = new Date(m.fecha_pago || m.created_at || NaN);
+                return fecha.getTime() >= ultimoCierre && fecha.getTime() < corte && formato.format(fecha) === hoy;
             });
 
             if (movimientos.length === 0) {
@@ -690,16 +830,16 @@ window.GymApp.pagos = {
                 const montoNum = Number(m.monto) || 0;
                 totalCaja += montoNum;
                 const fechaP = new Date(m.fecha_pago || m.created_at);
-                const horaStr = fechaP.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+                const horaStr = fechaP.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
                 const cobradoPor = m.usuario_registro || usuarioActual;
 
                 filasHTML += `
                     <tr>
                         <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${index + 1}</td>
-                        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${m.nombre_completo || 'Clienta'}</td>
+                        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${this.escaparHTML(m.nombre_completo || 'Clienta')}</td>
                         <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${m.concepto || 'Cuota Mensual'}</td>
                         <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${horaStr}</td>
-                        <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${cobradoPor}</td>
+                        <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${this.escaparHTML(cobradoPor)}</td>
                         <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: center;">${this.etiquetaMedioPago(m)}</td>
                         <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: right; font-weight: bold; color: #2e7d32;">$${montoNum.toFixed(2)}</td>
                     </tr>
@@ -728,7 +868,7 @@ window.GymApp.pagos = {
                         <h2>BOOTY GYM - CIERRE DE CAJA DIARIO</h2>
                         <div class="info">
                             <p><strong>Fecha del Cierre:</strong> ${fechaFormateada}</p>
-                            <p><strong>Caja Cerrada por:</strong> ${usuarioActual}</p>
+                            <p><strong>Caja Cerrada por:</strong> ${this.escaparHTML(usuarioActual)}</p>
                             <p><strong>Total de Transacciones:</strong> ${movimientos.length}</p>
                         </div>
                         <table>
@@ -758,7 +898,7 @@ window.GymApp.pagos = {
             `);
             ventanaCierre.document.close();
 
-            localStorage.setItem(claveCierre, Date.now());
+            localStorage.setItem(claveCierre, corte);
             this.cargarCajaChicaDia();
         } catch (e) {
             console.error("Error al realizar el cierre de caja:", e);

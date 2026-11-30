@@ -1348,6 +1348,9 @@ app.post('/clientas/auth/reset-password', async (req, res) => {
 // RUTAS DE PAGOS
 // ============================================================
 // Cuotas persistentes: la sucursal se toma exclusivamente de la sesión.
+require('./pagos-clase-unica')(app, db, requerirAdmin, requerirAdminPrincipal);
+
+
 app.get('/cuotas', requerirAdmin, async (req, res) => {
     try {
         const gymId = req.admin.gym_id;

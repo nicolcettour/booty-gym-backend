@@ -124,7 +124,17 @@ window.GymApp.cambiarVista = async function(vista) {
                     <input type="number" id="in-interes" value="${window.GymApp.config.pagosConfig.interesPorcentaje || ''}" style="width:100%; margin-bottom:20px; padding:8px; background:#111; color:#fff; border:1px solid #444;">
                     
                     <button onclick="window.GymApp.pagos.guardarConfig()" style="width:100%; padding:10px; background:#ff9a8b; border:none; border-radius:5px; font-weight:bold; cursor:pointer;">GUARDAR CAMBIOS</button>
+
+                    <div id="config-clase-unica" style="border-top:1px solid #444;margin-top:20px;padding-top:16px">
+                        <label for="in-monto-clase-unica">Monto por clase única ($)</label>
+                        <input type="number" id="in-monto-clase-unica" min="0" max="9999999999.99" step="0.01" required disabled
+                            style="width:100%;box-sizing:border-box;margin:8px 0;padding:8px;background:#111;color:#fff;border:1px solid #444">
+                        <p style="color:#aaa;font-size:.85em">Ingresá 0 para desactivar el cobro en esta sucursal.</p>
+                        <button type="button" disabled style="width:100%; padding:10px; background:#ff9a8b; border:none; border-radius:5px; font-weight:bold; cursor:pointer;">Guardar monto de clase única</button>
+                        <p role="status" aria-live="polite"></p>
+                    </div>
                 </div>`;
+            window.GymApp.pagos.editarMontoClaseUnica(document.getElementById('config-clase-unica'));
             break;
         case 'BOOTY':
             if (window.GymApp.bootyclub) {
