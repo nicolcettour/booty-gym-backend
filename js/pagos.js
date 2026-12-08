@@ -1007,6 +1007,18 @@ window.GymApp.pagos = {
         fechaTexto = `${fechaFormateada} a las ${horaFormateada} hrs`;
     }
 
+    const mesCuota = Number(p.mes_cuota);
+    const anioCuota = Number(p.anio_cuota);
+    const periodoValido = Number.isInteger(mesCuota) && mesCuota >= 1 && mesCuota <= 12 &&
+        Number.isInteger(anioCuota) && anioCuota >= 2000 && anioCuota <= 9999;
+    let periodo = 'Período sin registrar';
+    if (periodoValido) {
+        const anterior = anioCuota * 12 + mesCuota < Number(p.anio) * 12 + Number(p.mes);
+        const nombrePeriodo = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' })
+            .format(new Date(anioCuota, mesCuota - 1, 1));
+        periodo = (anterior ? 'Deuda de ' : 'Cuota de ') + nombrePeriodo;
+    }
+
     const montoFormateado = Number(p.monto || 0).toLocaleString('es-AR');
 
     const medioPago = this.etiquetaMedioPago(p);
@@ -1035,7 +1047,7 @@ window.GymApp.pagos = {
                 font-weight:bold;
                 margin-bottom:4px;
             ">
-                ${nombreMes}
+                ${periodo}
             </div>
 
             <div style="
@@ -1043,7 +1055,7 @@ window.GymApp.pagos = {
                 font-size:0.9em;
                 margin-bottom:8px;
             ">
-                ${fechaTexto}
+                Fecha de cobro: ${fechaTexto}
             </div>
 
             <div style="

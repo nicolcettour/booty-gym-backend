@@ -1404,6 +1404,8 @@ app.get('/pagos/agrupados', requerirAdmin, async (req, res) => {
     fecha_pago,
     medio_pago,
     origen,
+    pagos.mes AS mes_cuota,
+    pagos.anio AS anio_cuota,
     EXTRACT(YEAR FROM fecha_pago) as anio,
     EXTRACT(MONTH FROM fecha_pago) as mes
 FROM pagos
